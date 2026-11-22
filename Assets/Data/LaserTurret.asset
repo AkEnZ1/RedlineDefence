@@ -18,3 +18,9 @@ MonoBehaviour:
   footprintSize: {x: 2, y: 2}
   prefab: {fileID: 4118298222298536634, guid: 72eee58f35706a74483bdca216044887, type: 3}
   previewPrefab: {fileID: 5367807715543199751, guid: 81cb67eedc89f1046b8a0d59d1a1e6a1, type: 3}
+  maxDurability: 100
+  damagedThreshold: 0.5
+  damagedDamageMultiplier: 0.75
+  damagedFireRateMultiplier: 0.75
+  repairCost: 40
+  repairDuration: 5

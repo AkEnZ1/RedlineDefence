@@ -16,6 +16,7 @@ public sealed class GameFlowManager : MonoBehaviour
     [Header("Gameplay Systems")]
     [SerializeField] private BuildingManager buildingManager;
     [SerializeField] private WaveManager waveManager;
+    [SerializeField] private CoreHealth coreHealth;
 
     [Header("Phase UI")]
     [SerializeField] private GameObject preparationRoot;
@@ -40,6 +41,9 @@ public sealed class GameFlowManager : MonoBehaviour
 
         if (waveManager == null)
             waveManager = FindObjectOfType<WaveManager>();
+
+        if (coreHealth == null)
+            coreHealth = FindObjectOfType<CoreHealth>();
     }
 
     private void OnEnable()
@@ -49,6 +53,9 @@ public sealed class GameFlowManager : MonoBehaviour
             waveManager.AllWavesCompleted += HandleWavesCompleted;
             waveManager.WaveRunFailed += HandleWaveRunFailed;
         }
+
+        if (coreHealth != null)
+            coreHealth.CoreDestroyed += HandleCoreDestroyed;
 
         if (beginCombatButton != null)
             beginCombatButton.onClick.AddListener(BeginCombat);
@@ -64,6 +71,18 @@ public sealed class GameFlowManager : MonoBehaviour
     private void Start()
     {
         Time.timeScale = 1f;
+
+        if (coreHealth != null)
+        {
+            coreHealth.ResetHealth();
+        }
+        else
+        {
+            Debug.LogWarning(
+                "[GameFlowManager] CoreHealth не найден. " +
+                "Поражение при уничтожении ядра не будет обрабатываться."
+            );
+        }
 
         if (waveManager == null)
         {
@@ -88,6 +107,9 @@ public sealed class GameFlowManager : MonoBehaviour
             waveManager.WaveRunFailed -= HandleWaveRunFailed;
         }
 
+        if (coreHealth != null)
+            coreHealth.CoreDestroyed -= HandleCoreDestroyed;
+
         if (beginCombatButton != null)
             beginCombatButton.onClick.RemoveListener(BeginCombat);
 
@@ -100,7 +122,7 @@ public sealed class GameFlowManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Начинает бой, если текущая фаза — подготовка
+    /// Запускает бой, если текущая фаза — подготовка
     /// и WaveManager настроен корректно.
     /// </summary>
     public void BeginCombat()
@@ -127,7 +149,6 @@ public sealed class GameFlowManager : MonoBehaviour
             return;
         }
 
-        // Сначала закрываем возможность строительства.
         ApplyPhase(GamePhase.Combat);
 
         if (!waveManager.BeginWaves())
@@ -143,15 +164,25 @@ public sealed class GameFlowManager : MonoBehaviour
 
     /// <summary>
     /// Возвращает игру к фазе подготовки.
-    /// В текущей тестовой версии башни и баланс сохраняются.
     /// </summary>
     public void ReturnToPreparation()
     {
         if (CurrentPhase != GamePhase.Result)
             return;
 
+        // Сначала возвращаем игровое время.
+        Time.timeScale = 1f;
+
+        // Восстанавливаем ядро.
+        if (coreHealth != null)
+            coreHealth.ResetHealth();
+
+        // Сбрасываем счётчики и удаляем оставшихся врагов.
         if (waveManager != null)
             waveManager.PrepareForNewRun();
+
+        if (resultMessageText != null)
+            resultMessageText.text = string.Empty;
 
         ApplyPhase(GamePhase.Preparation);
     }
@@ -176,6 +207,9 @@ public sealed class GameFlowManager : MonoBehaviour
         if (CurrentPhase != GamePhase.Combat)
             return;
 
+        if (waveManager != null)
+            waveManager.StopWaves();
+
         if (resultMessageText != null)
         {
             resultMessageText.text =
@@ -185,14 +219,43 @@ public sealed class GameFlowManager : MonoBehaviour
         ApplyPhase(GamePhase.Result);
     }
 
+    private void HandleCoreDestroyed()
+    {
+        if (CurrentPhase != GamePhase.Combat)
+            return;
+
+        Debug.Log(
+            "[GameFlowManager] Зафиксировано поражение."
+        );
+
+        // Останавливаем генерацию врагов и удаляем оставшихся.
+        if (waveManager != null)
+            waveManager.StopWaves();
+
+        if (resultMessageText != null)
+        {
+            resultMessageText.text =
+                "ЯДРО УНИЧТОЖЕНО\n\n" +
+                "Оборона потерпела поражение.";
+        }
+
+        ApplyPhase(GamePhase.Result);
+
+        // Останавливаем игровое время после перехода в Result.
+        Time.timeScale = 0f;
+    }
+
     private void ApplyPhase(GamePhase newPhase)
     {
         CurrentPhase = newPhase;
 
-        bool isPreparation = newPhase == GamePhase.Preparation;
-        bool isResult = newPhase == GamePhase.Result;
+        bool isPreparation =
+            newPhase == GamePhase.Preparation;
 
-        // Отменяем призрак и блокируем ввод строительства
+        bool isResult =
+            newPhase == GamePhase.Result;
+
+        // Отменяем размещение и блокируем строительство
         // за пределами фазы подготовки.
         if (buildingManager != null)
         {
@@ -239,4 +302,3 @@ public sealed class GameFlowManager : MonoBehaviour
         PhaseChanged?.Invoke(newPhase);
     }
 }
-

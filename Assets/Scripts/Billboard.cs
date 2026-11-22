@@ -1,24 +1,44 @@
 using UnityEngine;
 
+[DisallowMultipleComponent]
 public class Billboard : MonoBehaviour
 {
-    public float baseScale = 0.01f; // базовый масштаб Canvas в World Space
-    private Transform cam;
+    private Camera targetCamera;
 
-    void Start()
+    private void Awake()
     {
-        cam = Camera.main.transform;
+        FindCamera();
     }
 
-    void LateUpdate()
+    private void LateUpdate()
     {
-        // наведение на камеру
-        transform.LookAt(transform.position + cam.forward);
+        if (targetCamera == null)
+            FindCamera();
 
-        // расчет расстояния между камерой и интерфейсом турели
-        float distance = Vector3.Distance(transform.position, cam.position);
+        if (targetCamera == null)
+            return;
 
-        // динамическое масштабирование: чем дальше камера, тем больше локальный масштаб
-        transform.localScale = Vector3.one * (distance * baseScale);
+        // Keep the World Space Canvas parallel to the camera.
+        // This preserves readable text and does not modify its scale.
+        transform.rotation = Quaternion.LookRotation(
+            targetCamera.transform.forward,
+            targetCamera.transform.up
+        );
+    }
+
+    private void FindCamera()
+    {
+        targetCamera = Camera.main;
+
+        if (targetCamera == null)
+            targetCamera = FindFirstObjectByType<Camera>();
+
+        if (targetCamera == null)
+        {
+            Debug.LogWarning(
+                "[Billboard] Не удалось найти камеру для Canvas.",
+                this
+            );
+        }
     }
 }

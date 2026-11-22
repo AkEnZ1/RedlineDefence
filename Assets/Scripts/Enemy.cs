@@ -1,9 +1,22 @@
-
 using System.Collections;
 using UnityEngine;
 
 public class Enemy : MonoBehaviour
 {
+    private enum ResolutionReason
+    {
+        Killed,
+        ReachedCore,
+        Despawned,
+        Detonated
+    }
+
+    private enum BehaviorMode
+    {
+        MoveToCore,
+        KamikazeTurret
+    }
+
     [Header("Основные характеристики")]
     [Min(1f)] public float maxHealth = 100f;
     [Min(0f)] public float speed = 2f;
@@ -13,20 +26,46 @@ public class Enemy : MonoBehaviour
     [Header("Награда")]
     [Min(0)] public int scrapReward = 10;
 
+    [Header("Поведение врага")]
+    [SerializeField] private BehaviorMode behaviorMode = BehaviorMode.MoveToCore;
+
+    [Header("Настройки камикадзе")]
+    [SerializeField, Min(0.1f)] private float turretSearchRadius = 50f;
+    [SerializeField, Min(0.1f)] private float turretSearchInterval = 0.5f;
+    [SerializeField, Min(0.1f)] private float detonationDistance = 1.5f;
+    [SerializeField, Min(0f)] private float explosionRadius = 2.5f;
+    [SerializeField, Min(0f)] private float explosionDamage = 45f;
+
     private float currentHealth;
-    private int targetWaypointIndex = 0;
+    private int targetWaypointIndex;
+
     private Color[] originalColors;
     private Vector3 pathOffset;
     private float originalSpeed;
-    private bool isFrozen = false;
-    private bool isOnFire = false;
-    private bool isPoisoned = false;
 
-    // Защищает от повторной смерти и повторного начисления награды.
-    private bool isResolved = false;
+    private bool isFrozen;
+    private bool isOnFire;
+    private bool isPoisoned;
+    private bool isResolved;
 
     private Material[] materials;
     private Color[] originalEmissions;
+
+    private WaveManager waveManager;
+    private CoreHealth coreHealth;
+
+    private TurretHealth currentTurretTarget;
+
+    /// <summary>
+    /// Менеджеры передаются из WaveManager при создании врага.
+    /// </summary>
+    public void Initialize(
+        WaveManager owner,
+        CoreHealth core)
+    {
+        waveManager = owner;
+        coreHealth = core;
+    }
 
     public void SetOffset(Vector3 offset)
     {
@@ -38,7 +77,8 @@ public class Enemy : MonoBehaviour
         currentHealth = maxHealth;
         originalSpeed = speed;
 
-        Renderer[] renderers = GetComponentsInChildren<Renderer>();
+        Renderer[] renderers =
+            GetComponentsInChildren<Renderer>();
 
         materials = new Material[renderers.Length];
         originalColors = new Color[renderers.Length];
@@ -55,6 +95,22 @@ public class Enemy : MonoBehaviour
                     materials[i].GetColor("_EmissionColor");
             }
         }
+
+        // Для камикадзе сразу ищем турель и затем периодически
+        // обновляем цель, чтобы переключаться на другую турель,
+        // если текущая была уничтожена.
+        if (behaviorMode == BehaviorMode.KamikazeTurret)
+        {
+            UpdateTurretTarget();
+
+            float searchInterval = Mathf.Max(0.1f, turretSearchInterval);
+
+            InvokeRepeating(
+                nameof(UpdateTurretTarget),
+                searchInterval,
+                searchInterval
+            );
+        }
     }
 
     private void Update()
@@ -62,7 +118,150 @@ public class Enemy : MonoBehaviour
         if (isResolved)
             return;
 
-        MoveAlongPath();
+        if (behaviorMode == BehaviorMode.KamikazeTurret)
+            MoveTowardTurret();
+        else
+            MoveAlongPath();
+    }
+
+    /// <summary>
+    /// Ищет ближайшую не уничтоженную турель в пределах радиуса поиска.
+    /// Ремонтируемые турели также могут стать целью.
+    /// </summary>
+    private void UpdateTurretTarget()
+    {
+        if (isResolved)
+            return;
+
+        TurretHealth[] turrets =
+            FindObjectsByType<TurretHealth>(FindObjectsSortMode.None);
+
+        float bestDistanceSqr = turretSearchRadius * turretSearchRadius;
+        TurretHealth bestTarget = null;
+
+        foreach (TurretHealth turretHealth in turrets)
+        {
+            if (turretHealth == null ||
+                turretHealth.IsDestroyed ||
+                !turretHealth.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            Vector3 direction =
+                turretHealth.transform.position - transform.position;
+
+            direction.y = 0f;
+
+            float distanceSqr = direction.sqrMagnitude;
+
+            if (distanceSqr < bestDistanceSqr)
+            {
+                bestDistanceSqr = distanceSqr;
+                bestTarget = turretHealth;
+            }
+        }
+
+        currentTurretTarget = bestTarget;
+    }
+
+    /// <summary>
+    /// Камикадзе движется прямо к выбранной турели.
+    /// Если доступных турелей нет, он возвращается к обычному маршруту к ядру.
+    /// </summary>
+    private void MoveTowardTurret()
+    {
+        if (currentTurretTarget != null &&
+            (currentTurretTarget.IsDestroyed ||
+             !currentTurretTarget.gameObject.activeInHierarchy))
+        {
+            // Следующий поиск выполнится по InvokeRepeating.
+            // До этого времени враг продолжит движение к ядру.
+            currentTurretTarget = null;
+        }
+
+        if (currentTurretTarget == null)
+        {
+            MoveAlongPath();
+            return;
+        }
+
+        Vector3 direction =
+            currentTurretTarget.transform.position - transform.position;
+
+        // Движение выполняется по плоскости игрового поля.
+        direction.y = 0f;
+
+        float distanceSqr = direction.sqrMagnitude;
+        float detonationDistanceSqr =
+            detonationDistance * detonationDistance;
+
+        if (distanceSqr <= detonationDistanceSqr)
+        {
+            Detonate();
+            return;
+        }
+
+        Vector3 moveDirection = direction.normalized;
+
+        transform.position +=
+            moveDirection * speed * Time.deltaTime;
+
+        if (moveDirection.sqrMagnitude > 0.001f)
+        {
+            transform.rotation =
+                Quaternion.LookRotation(-moveDirection);
+        }
+    }
+
+    /// <summary>
+    /// Наносит урон выбранной турели и всем другим турелям
+    /// в радиусе взрыва. Самоподрыв не считается убийством врага
+    /// и не выдаёт награду за уничтожение.
+    /// </summary>
+    private void Detonate()
+    {
+        if (isResolved)
+            return;
+
+        Vector3 explosionPosition = transform.position;
+        float radius = Mathf.Max(0f, explosionRadius);
+        float radiusSqr = radius * radius;
+
+        TurretHealth[] turrets =
+            FindObjectsByType<TurretHealth>(FindObjectsSortMode.None);
+
+        int damagedTurrets = 0;
+
+        foreach (TurretHealth turretHealth in turrets)
+        {
+            if (turretHealth == null || turretHealth.IsDestroyed)
+                continue;
+
+            Vector3 direction =
+                turretHealth.transform.position - explosionPosition;
+
+            direction.y = 0f;
+
+            bool isPrimaryTarget =
+                turretHealth == currentTurretTarget;
+
+            bool isInsideExplosion =
+                radius > 0f && direction.sqrMagnitude <= radiusSqr;
+
+            if (!isPrimaryTarget && !isInsideExplosion)
+                continue;
+
+            turretHealth.TakeDamage(explosionDamage);
+            damagedTurrets++;
+        }
+
+        Debug.Log(
+            $"[Enemy] Камикадзе '{name}' взорвался. " +
+            $"Урон: {explosionDamage}, затронуто турелей: {damagedTurrets}."
+        );
+
+        ResolveEnemy(ResolutionReason.Detonated);
     }
 
     private void MoveAlongPath()
@@ -74,7 +273,8 @@ public class Enemy : MonoBehaviour
             return;
         }
 
-        Transform targetWaypoint = waypoints[targetWaypointIndex];
+        Transform targetWaypoint =
+            waypoints[targetWaypointIndex];
 
         if (targetWaypoint == null)
             return;
@@ -84,14 +284,19 @@ public class Enemy : MonoBehaviour
 
         actualTargetPosition.y = transform.position.y;
 
-        Vector3 direction = actualTargetPosition - transform.position;
+        Vector3 direction =
+            actualTargetPosition - transform.position;
 
         Vector3 separation = Vector3.zero;
+
         float separationRadius = 1.5f;
-        float separationForce = 2.0f;
+        float separationForce = 2f;
 
         Collider[] nearbyEnemies =
-            Physics.OverlapSphere(transform.position, separationRadius);
+            Physics.OverlapSphere(
+                transform.position,
+                separationRadius
+            );
 
         foreach (Collider col in nearbyEnemies)
         {
@@ -107,7 +312,8 @@ public class Enemy : MonoBehaviour
 
                 if (distance > 0.01f)
                 {
-                    separation += pushDirection.normalized / distance;
+                    separation +=
+                        pushDirection.normalized / distance;
                 }
             }
         }
@@ -132,7 +338,8 @@ public class Enemy : MonoBehaviour
             }
             else
             {
-                Transform nextWaypoint = waypoints[targetWaypointIndex];
+                Transform nextWaypoint =
+                    waypoints[targetWaypointIndex];
 
                 if (nextWaypoint == null)
                     return;
@@ -142,7 +349,8 @@ public class Enemy : MonoBehaviour
 
                 nextTarget.y = transform.position.y;
 
-                Vector3 lookDirection = nextTarget - transform.position;
+                Vector3 lookDirection =
+                    nextTarget - transform.position;
 
                 if (lookDirection != Vector3.zero)
                 {
@@ -155,8 +363,6 @@ public class Enemy : MonoBehaviour
 
     public void TakeDamage(int amount)
     {
-        // Не принимаем урон после завершения врага
-        // и не допускаем отрицательный урон.
         if (isResolved || amount <= 0)
             return;
 
@@ -200,65 +406,94 @@ public class Enemy : MonoBehaviour
 
     private void ReachCore()
     {
-        if (isResolved)
-            return;
-
-        Debug.Log("Урон ядру: " + damageToCore);
-
-        // Враг достиг ядра — награда за убийство не выдаётся.
-        ResolveEnemy(false);
+        ResolveEnemy(ResolutionReason.ReachedCore);
     }
 
     private void Die()
     {
-        if (isResolved)
-            return;
-
-        // Враг уничтожен — выдаём награду один раз.
-        ResolveEnemy(true);
+        ResolveEnemy(ResolutionReason.Killed);
     }
 
-    private void ResolveEnemy(bool rewardForKill)
+    /// <summary>
+    /// Используется WaveManager при остановке боя.
+    /// </summary>
+    public void Despawn()
+    {
+        ResolveEnemy(ResolutionReason.Despawned);
+    }
+
+    private void ResolveEnemy(ResolutionReason reason)
     {
         if (isResolved)
             return;
 
-        // Сначала фиксируем исход, чтобы повторный урон
-        // не привёл к повторной награде.
+        // Сначала фиксируем исход, чтобы исключить повторную обработку.
         isResolved = true;
 
-        if (rewardForKill && scrapReward > 0)
-        {
-            ScrapResourceManager resourceManager =
-                ScrapResourceManager.Instance;
-
-            if (resourceManager != null)
-            {
-                resourceManager.AddScrap(scrapReward);
-
-                Debug.Log(
-                    $"[Enemy] Враг уничтожен. " +
-                    $"Награда: {scrapReward} лома."
-                );
-            }
-            else
-            {
-                Debug.LogWarning(
-                    "[Enemy] ScrapResourceManager не найден. " +
-                    "Награда за убийство не начислена."
-                );
-            }
-        }
-
-        // Сообщаем менеджеру волн, что этот враг выбыл.
-        WaveManager waveManager = FindObjectOfType<WaveManager>();
-
+        // Убираем врага из списка активных врагов.
         if (waveManager != null)
         {
-            waveManager.EnemyDefeated();
+            waveManager.EnemyDefeated(this);
+        }
+
+        switch (reason)
+        {
+            case ResolutionReason.Killed:
+                GiveKillReward();
+                break;
+
+            case ResolutionReason.ReachedCore:
+                DamageCore();
+                break;
+
+            case ResolutionReason.Despawned:
+            case ResolutionReason.Detonated:
+                // Никаких наград и урона ядру.
+                break;
         }
 
         Destroy(gameObject);
+    }
+
+    private void GiveKillReward()
+    {
+        if (scrapReward <= 0)
+            return;
+
+        ScrapResourceManager resourceManager =
+            ScrapResourceManager.Instance;
+
+        if (resourceManager == null)
+        {
+            Debug.LogWarning(
+                "[Enemy] ScrapResourceManager не найден. " +
+                "Награда не начислена."
+            );
+
+            return;
+        }
+
+        resourceManager.AddScrap(scrapReward);
+
+        Debug.Log(
+            $"[Enemy] Враг уничтожен. " +
+            $"Награда: {scrapReward} лома."
+        );
+    }
+
+    private void DamageCore()
+    {
+        if (coreHealth == null)
+        {
+            Debug.LogError(
+                "[Enemy] CoreHealth не назначен. " +
+                "Урон ядру не может быть нанесён."
+            );
+
+            return;
+        }
+
+        coreHealth.TakeDamage(damageToCore);
     }
 
     public void ApplyAbility(AbilityType type)

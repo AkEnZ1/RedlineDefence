@@ -59,8 +59,7 @@ public class BuildingManager : MonoBehaviour
         occupiedCellsByPlatform =
             new Dictionary<BuildPlatform, HashSet<Vector2Int>>();
 
-    // Повторно используем буфер, чтобы не создавать массив
-    // коллайдеров каждый кадр при проверке препятствий.
+    // Буфер для проверки препятствий без постоянного создания массивов.
     private readonly Collider[] overlapBuffer = new Collider[32];
 
     private MaterialPropertyBlock propertyBlock;
@@ -106,6 +105,7 @@ public class BuildingManager : MonoBehaviour
 
             if (currentGhostInstance != null)
                 currentGhostInstance.SetActive(false);
+
             if (footprintIndicator != null)
                 footprintIndicator.SetActive(false);
 
@@ -114,8 +114,8 @@ public class BuildingManager : MonoBehaviour
 
         RefreshGhostPosition();
 
-        // Не ставим башню в тот же момент,
-        // когда игрок нажал кнопку выбора турели.
+        // Не ставим турель в тот же момент,
+        // когда игрок нажал кнопку её выбора.
         if (Time.time - selectionTime < 0.2f)
             return;
 
@@ -130,6 +130,7 @@ public class BuildingManager : MonoBehaviour
             Debug.LogWarning(
                 "[BuildingManager] TurretData не назначен."
             );
+
             return;
         }
 
@@ -146,6 +147,7 @@ public class BuildingManager : MonoBehaviour
                 $"[BuildingManager] У турели '{turretData.turretName}' " +
                 "не назначены Prefab и Preview Prefab."
             );
+
             return;
         }
 
@@ -171,6 +173,7 @@ public class BuildingManager : MonoBehaviour
 
         SetGhostColor(currentGhostInstance, normalColor);
         CreateFootprintIndicator();
+
         Debug.Log(
             $"[BuildingManager] Выбрана турель: " +
             $"{turretData.turretName}, " +
@@ -178,9 +181,9 @@ public class BuildingManager : MonoBehaviour
             $"{turretData.footprintSize.y}"
         );
     }
+
     private void CreateFootprintIndicator()
     {
-        // Если старый контур уже существует, удаляем его.
         if (footprintIndicator != null)
             Destroy(footprintIndicator);
 
@@ -189,27 +192,26 @@ public class BuildingManager : MonoBehaviour
 
         string[] edgeNames =
         {
-        "Edge_Left",
-        "Edge_Right",
-        "Edge_Front",
-        "Edge_Back"
-    };
+            "Edge_Left",
+            "Edge_Right",
+            "Edge_Front",
+            "Edge_Back"
+        };
 
         for (int i = 0; i < footprintEdges.Length; i++)
         {
-            // Создаём тонкую полосу на основе куба.
             GameObject edge =
                 GameObject.CreatePrimitive(PrimitiveType.Cube);
 
             edge.name = edgeNames[i];
+
             edge.transform.SetParent(
                 footprintIndicator.transform,
                 false
             );
 
-            // Контур нужен только для изображения.
-            // Удаляем коллайдер, чтобы он ничего не блокировал.
-            Collider edgeCollider = edge.GetComponent<Collider>();
+            Collider edgeCollider =
+                edge.GetComponent<Collider>();
 
             if (edgeCollider != null)
                 Destroy(edgeCollider);
@@ -217,7 +219,6 @@ public class BuildingManager : MonoBehaviour
             footprintEdges[i] = edge.transform;
         }
 
-        // До попадания курсора на платформу контур скрыт.
         footprintIndicator.SetActive(false);
     }
 
@@ -243,45 +244,55 @@ public class BuildingManager : MonoBehaviour
             cellSize * 0.05f
         );
 
-        // Контур повторяет ориентацию платформы.
         footprintIndicator.transform.SetPositionAndRotation(
             currentGhostPosition +
             platform.GridOrigin.up * footprintSurfaceOffset,
             platform.GridOrigin.rotation
         );
 
-        // Слева и справа: длинные полосы вдоль глубины.
         footprintEdges[0].localPosition =
             new Vector3(-width * 0.5f, 0f, 0f);
 
         footprintEdges[0].localScale =
-            new Vector3(lineThickness, lineHeight,
-                        depth + lineThickness);
+            new Vector3(
+                lineThickness,
+                lineHeight,
+                depth + lineThickness
+            );
 
         footprintEdges[1].localPosition =
             new Vector3(width * 0.5f, 0f, 0f);
 
         footprintEdges[1].localScale =
-            new Vector3(lineThickness, lineHeight,
-                        depth + lineThickness);
+            new Vector3(
+                lineThickness,
+                lineHeight,
+                depth + lineThickness
+            );
 
-        // Спереди и сзади: полосы вдоль ширины.
         footprintEdges[2].localPosition =
             new Vector3(0f, 0f, -depth * 0.5f);
 
         footprintEdges[2].localScale =
-            new Vector3(width + lineThickness, lineHeight,
-                        lineThickness);
+            new Vector3(
+                width + lineThickness,
+                lineHeight,
+                lineThickness
+            );
 
         footprintEdges[3].localPosition =
             new Vector3(0f, 0f, depth * 0.5f);
 
         footprintEdges[3].localScale =
-            new Vector3(width + lineThickness, lineHeight,
-                        lineThickness);
+            new Vector3(
+                width + lineThickness,
+                lineHeight,
+                lineThickness
+            );
 
         footprintIndicator.SetActive(true);
     }
+
     private void RefreshGhostPosition()
     {
         currentHasCandidate = false;
@@ -290,7 +301,9 @@ public class BuildingManager : MonoBehaviour
 
         if (currentGhostInstance == null ||
             currentSelectedTurret == null)
+        {
             return;
+        }
 
         Camera cam = placementCamera != null
             ? placementCamera
@@ -302,7 +315,9 @@ public class BuildingManager : MonoBehaviour
             return;
         }
 
-        Vector2 mousePosition = Mouse.current.position.ReadValue();
+        Vector2 mousePosition =
+            Mouse.current.position.ReadValue();
+
         Ray ray = cam.ScreenPointToRay(mousePosition);
 
         if (!Physics.Raycast(
@@ -325,18 +340,17 @@ public class BuildingManager : MonoBehaviour
             return;
         }
 
-        Vector2Int footprint = currentSelectedTurret.footprintSize;
+        Vector2Int footprint =
+            currentSelectedTurret.footprintSize;
+
         footprint.x = Mathf.Max(1, footprint.x);
         footprint.y = Mathf.Max(1, footprint.y);
 
-        // Переводим мировую точку в координаты конкретной платформы.
         Vector3 localHit =
             platform.GridOrigin.InverseTransformPoint(hit.point);
 
         float cellSize = platform.CellSize;
 
-        // Для нечётных размеров центр окажется в центре клетки.
-        // Для чётных — на пересечении линий сетки.
         int startX = Mathf.FloorToInt(
             localHit.x / cellSize - footprint.x * 0.5f + 0.5f
         );
@@ -359,9 +373,12 @@ public class BuildingManager : MonoBehaviour
 
         currentGhostInstance.transform.position =
             currentGhostPosition;
+
         currentGhostInstance.transform.rotation =
-    platform.GridOrigin.rotation;
+            platform.GridOrigin.rotation;
+
         UpdateFootprintIndicator(platform, footprint);
+
         currentGhostInstance.SetActive(true);
         currentHasCandidate = true;
 
@@ -372,6 +389,7 @@ public class BuildingManager : MonoBehaviour
             currentGhostPosition,
             out currentBlockReason
         );
+
         if (currentGhostIsValid)
         {
             ScrapResourceManager resources =
@@ -390,14 +408,16 @@ public class BuildingManager : MonoBehaviour
                     "Недостаточно металлолома.";
             }
         }
+
         SetGhostColor(
             currentGhostInstance,
             currentGhostIsValid ? normalColor : blockedColor
         );
+
         SetGhostColor(
-    footprintIndicator,
-    currentGhostIsValid ? normalColor : blockedColor
-);
+            footprintIndicator,
+            currentGhostIsValid ? normalColor : blockedColor
+        );
     }
 
     private bool CanPlaceFootprint(
@@ -409,19 +429,20 @@ public class BuildingManager : MonoBehaviour
     {
         reason = string.Empty;
 
-        // Проверяем всю площадь, а не только одну клетку.
         if (startCell.x < 0 ||
             startCell.y < 0 ||
             startCell.x + footprint.x > platform.Columns ||
             startCell.y + footprint.y > platform.Rows)
         {
-            reason = "Вся турель должна находиться внутри платформы.";
+            reason =
+                "Вся турель должна находиться внутри платформы.";
+
             return false;
         }
 
-        // Проверяем занятость каждой клетки.
         if (occupiedCellsByPlatform.TryGetValue(
-                platform, out HashSet<Vector2Int> occupied))
+                platform,
+                out HashSet<Vector2Int> occupied))
         {
             for (int x = 0; x < footprint.x; x++)
             {
@@ -434,15 +455,15 @@ public class BuildingManager : MonoBehaviour
 
                     if (occupied.Contains(cell))
                     {
-                        reason = "Одна или несколько клеток заняты.";
+                        reason =
+                            "Одна или несколько клеток заняты.";
+
                         return false;
                     }
                 }
             }
         }
 
-        // Проверяем препятствия только тогда,
-        // когда в Inspector указан соответствующий слой.
         if (obstacleLayer.value != 0)
         {
             float cellSize = platform.CellSize;
@@ -473,11 +494,11 @@ public class BuildingManager : MonoBehaviour
                 QueryTriggerInteraction.Ignore
             );
 
-            // Любой коллайдер в запрещённом слое блокирует установку.
-            // При заполнении буфера также действуем безопасно.
             if (hitCount > 0)
             {
-                reason = "На площади турели находится препятствие.";
+                reason =
+                    "На площади турели находится препятствие.";
+
                 return false;
             }
         }
@@ -487,7 +508,6 @@ public class BuildingManager : MonoBehaviour
 
     private void TryPlaceTurret()
     {
-        // Проверяем позицию заново непосредственно перед установкой.
         RefreshGhostPosition();
 
         if (!currentHasCandidate || !currentGhostIsValid)
@@ -496,15 +516,18 @@ public class BuildingManager : MonoBehaviour
                 "[BuildingManager] Размещение невозможно. " +
                 currentBlockReason
             );
+
             return;
         }
 
         TurretData selectedData = currentSelectedTurret;
         BuildPlatform platform = currentPlatform;
         Vector2Int startCell = currentStartCell;
+
         Vector2Int footprint = selectedData.footprintSize;
+
         ScrapResourceManager resources =
-    ScrapResourceManager.Instance;
+            ScrapResourceManager.Instance;
 
         if (resources == null)
         {
@@ -524,36 +547,38 @@ public class BuildingManager : MonoBehaviour
             RefreshGhostPosition();
             return;
         }
+
         if (selectedData.prefab == null)
         {
             Debug.LogError(
                 "[BuildingManager] Не назначен основной Prefab турели."
             );
+
             return;
         }
 
         GameObject placedTurret = Instantiate(
-    selectedData.prefab,
-    currentGhostPosition,
-    platform.GridOrigin.rotation
-);
-        if (!resources.TrySpend(selectedData.cost))
-        {
-            Destroy(placedTurret);
+            selectedData.prefab,
+            currentGhostPosition,
+            platform.GridOrigin.rotation
+        );
 
-            Debug.LogWarning(
-                "[BuildingManager] Покупка не выполнена: " +
-                "не удалось списать стоимость турели."
+        Turret turretScript =
+            placedTurret.GetComponentInChildren<Turret>(true);
+
+        if (turretScript == null)
+        {
+            Debug.LogError(
+                $"[BuildingManager] В Prefab '{selectedData.turretName}' " +
+                "не найден компонент Turret. Установка отменена."
             );
 
-            RefreshGhostPosition();
+            Destroy(placedTurret);
             return;
         }
-        Turret turretScript =
-            placedTurret.GetComponentInChildren<Turret>();
 
-        if (turretScript != null)
-            turretScript.turretData = selectedData;
+        // Назначаем данные до первого Start() компонентов.
+        turretScript.turretData = selectedData;
 
         Vector2Int[] cells = new Vector2Int[
             footprint.x * footprint.y
@@ -561,25 +586,43 @@ public class BuildingManager : MonoBehaviour
 
         int index = 0;
 
-        if (!occupiedCellsByPlatform.TryGetValue(
-                platform, out HashSet<Vector2Int> occupied))
-        {
-            occupied = new HashSet<Vector2Int>();
-            occupiedCellsByPlatform.Add(platform, occupied);
-        }
-
         for (int x = 0; x < footprint.x; x++)
         {
             for (int z = 0; z < footprint.y; z++)
             {
-                Vector2Int cell = new Vector2Int(
+                cells[index++] = new Vector2Int(
                     startCell.x + x,
                     startCell.y + z
                 );
-
-                cells[index++] = cell;
-                occupied.Add(cell);
             }
+        }
+
+        // Сначала списываем ресурсы.
+        if (!resources.TrySpend(selectedData.cost))
+        {
+            Destroy(placedTurret);
+
+            Debug.LogWarning(
+                "[BuildingManager] Не удалось списать стоимость турели."
+            );
+
+            RefreshGhostPosition();
+            return;
+        }
+
+        // Затем атомарно занимаем клетки.
+        if (!TryOccupyCells(platform, cells))
+        {
+            resources.AddScrap(selectedData.cost);
+            Destroy(placedTurret);
+
+            Debug.LogWarning(
+                "[BuildingManager] Не удалось занять клетки. " +
+                "Стоимость турели возвращена."
+            );
+
+            RefreshGhostPosition();
+            return;
         }
 
         PlacedTurretFootprint tracker =
@@ -587,11 +630,24 @@ public class BuildingManager : MonoBehaviour
 
         if (tracker == null)
         {
-            tracker = placedTurret.AddComponent
-                <PlacedTurretFootprint>();
+            tracker =
+                placedTurret.AddComponent<PlacedTurretFootprint>();
         }
 
         tracker.Initialize(this, platform, cells);
+
+        // Компонент прочности находится на корневом объекте.
+        TurretHealth health =
+            placedTurret.GetComponent<TurretHealth>();
+
+        if (health == null)
+            health = placedTurret.AddComponent<TurretHealth>();
+
+        health.Initialize(
+            selectedData,
+            turretScript,
+            tracker
+        );
 
         Debug.Log(
             $"[BuildingManager] Турель '{selectedData.turretName}' " +
@@ -601,6 +657,69 @@ public class BuildingManager : MonoBehaviour
         CancelPlacement();
     }
 
+    /// <summary>
+    /// Проверяет, свободны ли все переданные клетки.
+    /// Не изменяет состояние занятости.
+    /// </summary>
+    public bool CanOccupyCells(
+        BuildPlatform platform,
+        Vector2Int[] cells)
+    {
+        if (platform == null ||
+            cells == null ||
+            cells.Length == 0)
+        {
+            return false;
+        }
+
+        if (!occupiedCellsByPlatform.TryGetValue(
+                platform,
+                out HashSet<Vector2Int> occupied))
+        {
+            return true;
+        }
+
+        foreach (Vector2Int cell in cells)
+        {
+            if (occupied.Contains(cell))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Занимает все клетки, если ни одна из них не занята.
+    /// Если хотя бы одна клетка занята, ничего не меняет.
+    /// </summary>
+    public bool TryOccupyCells(
+        BuildPlatform platform,
+        Vector2Int[] cells)
+    {
+        if (!CanOccupyCells(platform, cells))
+            return false;
+
+        if (!occupiedCellsByPlatform.TryGetValue(
+                platform,
+                out HashSet<Vector2Int> occupied))
+        {
+            occupied = new HashSet<Vector2Int>();
+
+            occupiedCellsByPlatform.Add(
+                platform,
+                occupied
+            );
+        }
+
+        foreach (Vector2Int cell in cells)
+            occupied.Add(cell);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Освобождает переданные клетки.
+    /// </summary>
     public void ReleaseCells(
         BuildPlatform platform,
         Vector2Int[] cells)
@@ -609,8 +728,11 @@ public class BuildingManager : MonoBehaviour
             return;
 
         if (!occupiedCellsByPlatform.TryGetValue(
-                platform, out HashSet<Vector2Int> occupied))
+                platform,
+                out HashSet<Vector2Int> occupied))
+        {
             return;
+        }
 
         foreach (Vector2Int cell in cells)
             occupied.Remove(cell);
@@ -633,12 +755,18 @@ public class BuildingManager : MonoBehaviour
 
         if (currentGhostInstance != null)
             currentGhostInstance.SetActive(false);
+
         if (footprintIndicator != null)
             footprintIndicator.SetActive(false);
     }
 
-    private void SetGhostColor(GameObject ghost, Color color)
+    private void SetGhostColor(
+        GameObject ghost,
+        Color color)
     {
+        if (ghost == null)
+            return;
+
         if (propertyBlock == null)
             propertyBlock = new MaterialPropertyBlock();
 
@@ -660,14 +788,17 @@ public class BuildingManager : MonoBehaviour
     {
         if (currentGhostInstance != null)
             Destroy(currentGhostInstance);
+
         if (footprintIndicator != null)
             Destroy(footprintIndicator);
 
         footprintIndicator = null;
         footprintEdges = new Transform[4];
+
         currentGhostInstance = null;
         currentSelectedTurret = null;
         currentPlatform = null;
+
         currentHasCandidate = false;
         currentGhostIsValid = false;
         currentBlockReason = string.Empty;

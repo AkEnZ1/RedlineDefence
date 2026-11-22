@@ -1,12 +1,14 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 [Serializable]
 public class Wave
 {
     public GameObject[] enemyPrefabs;
+
     [Min(0)] public int count = 5;
     [Min(0.01f)] public float spawnRate = 1f;
     [Min(0f)] public float healthMultiplier = 1f;
@@ -24,6 +26,9 @@ public class WaveManager : MonoBehaviour
     public float spawnWidth = 4f;
     public float spawnHeight = 4f;
 
+    [Header("Core")]
+    [SerializeField] private CoreHealth coreHealth;
+
     [Header("Optional HUD")]
     public CombatHUDView uiManager;
 
@@ -34,20 +39,25 @@ public class WaveManager : MonoBehaviour
     private Coroutine waveRoutine;
     private bool isRunning;
 
+    // Список всех врагов, созданных этим менеджером.
+    private readonly HashSet<Enemy> activeEnemies =
+        new HashSet<Enemy>();
+
     public bool IsRunning => isRunning;
     public int TotalWaves => waves != null ? waves.Length : 0;
     public int CurrentWaveNumber => currentWaveIndex + 1;
 
-    // Событие вызывается после завершения всех волн
-    // и устранения всех врагов.
     public event Action AllWavesCompleted;
-
-    // Событие сообщает о внутренней ошибке запуска волн.
     public event Action<string> WaveRunFailed;
+
+    private void Awake()
+    {
+        if (coreHealth == null)
+            coreHealth = FindObjectOfType<CoreHealth>();
+    }
 
     /// <summary>
     /// Проверяет, можно ли запустить бой.
-    /// Не меняет состояние игры.
     /// </summary>
     public bool CanStart(out string reason)
     {
@@ -56,6 +66,12 @@ public class WaveManager : MonoBehaviour
         if (isRunning)
         {
             reason = "Волны уже запущены.";
+            return false;
+        }
+
+        if (coreHealth != null && coreHealth.IsDestroyed)
+        {
+            reason = "Ядро уничтожено. Сначала восстановите его.";
             return false;
         }
 
@@ -98,17 +114,20 @@ public class WaveManager : MonoBehaviour
 
             if (wave.count < 0)
             {
-                reason = $"У волны {i + 1} отрицательное количество врагов.";
+                reason =
+                    $"У волны {i + 1} отрицательное количество врагов.";
+
                 return false;
             }
 
-            // Пустая волна разрешена.
             if (wave.count == 0)
                 continue;
 
             if (wave.spawnRate <= 0f)
             {
-                reason = $"У волны {i + 1} некорректный Spawn Rate.";
+                reason =
+                    $"У волны {i + 1} некорректный Spawn Rate.";
+
                 return false;
             }
 
@@ -116,6 +135,7 @@ public class WaveManager : MonoBehaviour
             {
                 reason =
                     $"В волне {i + 1} нет префаба с компонентом Enemy.";
+
                 return false;
             }
         }
@@ -141,18 +161,12 @@ public class WaveManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Сбрасывает счётчики к началу цикла.
-    /// Не запускает волны автоматически.
+    /// Подготавливает менеджер к новому игровому циклу.
     /// </summary>
     public void PrepareForNewRun()
     {
-        if (waveRoutine != null)
-        {
-            StopCoroutine(waveRoutine);
-            waveRoutine = null;
-        }
+        StopWaves();
 
-        isRunning = false;
         currentWaveIndex = 0;
         enemiesAlive = 0;
         enemiesSpawned = 0;
@@ -167,7 +181,7 @@ public class WaveManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Запускает последовательное прохождение всех волн.
+    /// Запускает все настроенные волны последовательно.
     /// </summary>
     public bool BeginWaves()
     {
@@ -187,6 +201,35 @@ public class WaveManager : MonoBehaviour
         waveRoutine = StartCoroutine(RunAllWaves());
 
         return true;
+    }
+
+    /// <summary>
+    /// Останавливает волны и удаляет оставшихся врагов.
+    /// Награды за удалённых врагов не выдаются.
+    /// </summary>
+    public void StopWaves()
+    {
+        if (waveRoutine != null)
+        {
+            StopCoroutine(waveRoutine);
+            waveRoutine = null;
+        }
+
+        isRunning = false;
+
+        // Создаём отдельный список, чтобы безопасно удалять
+        // врагов из activeEnemies во время обхода.
+        List<Enemy> enemiesToDespawn =
+            new List<Enemy>(activeEnemies);
+
+        foreach (Enemy enemy in enemiesToDespawn)
+        {
+            if (enemy != null)
+                enemy.Despawn();
+        }
+
+        activeEnemies.Clear();
+        enemiesAlive = 0;
     }
 
     private IEnumerator RunAllWaves()
@@ -210,7 +253,6 @@ public class WaveManager : MonoBehaviour
                 uiManager.UpdateProgressBar(0f);
             }
 
-            // Пустая волна пропускается.
             if (currentWave.count == 0)
                 continue;
 
@@ -239,7 +281,6 @@ public class WaveManager : MonoBehaviour
                     uiManager.UpdateProgressBar(progress);
                 }
 
-                // Интервал между появлениями врагов.
                 if (enemiesSpawned < currentWave.count)
                 {
                     yield return new WaitForSeconds(
@@ -248,14 +289,12 @@ public class WaveManager : MonoBehaviour
                 }
             }
 
-            // Все враги волны появились.
-            // Ждём, пока они будут уничтожены или достигнут конца маршрута.
+            // Ждём, пока все враги текущей волны
+            // будут уничтожены или достигнут ядра.
             while (enemiesAlive > 0)
             {
                 yield return null;
             }
-
-            // Только после этого цикл переходит к следующей волне.
         }
 
         isRunning = false;
@@ -299,7 +338,8 @@ public class WaveManager : MonoBehaviour
 
         enemyObject.transform.Rotate(0f, 180f, 0f);
 
-        Enemy enemy = enemyObject.GetComponentInChildren<Enemy>();
+        Enemy enemy =
+            enemyObject.GetComponentInChildren<Enemy>();
 
         if (enemy == null)
         {
@@ -307,14 +347,19 @@ public class WaveManager : MonoBehaviour
             return false;
         }
 
+        // Передаём врагу необходимые ссылки.
+        enemy.Initialize(this, coreHealth);
+
         enemy.waypoints = pathWaypoints;
         enemy.SetOffset(randomOffset);
 
         enemy.maxHealth *= wave.healthMultiplier;
+
         enemy.damageToCore = Mathf.RoundToInt(
             enemy.damageToCore * wave.damageMultiplier
         );
 
+        activeEnemies.Add(enemy);
         enemiesAlive++;
 
         return true;
@@ -322,6 +367,9 @@ public class WaveManager : MonoBehaviour
 
     private GameObject GetRandomValidEnemyPrefab(Wave wave)
     {
+        if (wave.enemyPrefabs == null)
+            return null;
+
         int validCount = 0;
 
         foreach (GameObject prefab in wave.enemyPrefabs)
@@ -336,7 +384,8 @@ public class WaveManager : MonoBehaviour
         if (validCount == 0)
             return null;
 
-        int selectedIndex = UnityEngine.Random.Range(0, validCount);
+        int selectedIndex =
+            UnityEngine.Random.Range(0, validCount);
 
         foreach (GameObject prefab in wave.enemyPrefabs)
         {
@@ -356,10 +405,13 @@ public class WaveManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Вызывается Enemy при уничтожении или достижении конца маршрута.
+    /// Вызывается конкретным врагом при завершении его жизни.
     /// </summary>
-    public void EnemyDefeated()
+    public void EnemyDefeated(Enemy enemy)
     {
+        if (enemy != null)
+            activeEnemies.Remove(enemy);
+
         if (!isRunning)
             return;
 
@@ -383,15 +435,12 @@ public class WaveManager : MonoBehaviour
 
             Gizmos.DrawWireCube(
                 spawnPoint.position,
-                new Vector3(
-                    spawnWidth,
-                    1f,
-                    spawnHeight
-                )
+                new Vector3(spawnWidth, 1f, spawnHeight)
             );
         }
 
-        if (pathWaypoints != null && pathWaypoints.Length > 1)
+        if (pathWaypoints != null &&
+            pathWaypoints.Length > 1)
         {
             Gizmos.color = Color.yellow;
 

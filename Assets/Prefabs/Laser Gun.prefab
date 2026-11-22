@@ -8402,7 +8402,7 @@ Transform:
   m_GameObject: {fileID: 4118298222298536634}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 1.09, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -8422,7 +8422,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0c8db7b9211281f43986de5d4b6c2a1f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Turret
-  range: 45
+  turretData: {fileID: 0}
+  range: 10
   fireRate: 1
   damage: 20
   projectileSpeed: 100
@@ -8435,8 +8436,8 @@ MonoBehaviour:
   fireCooldown: 12
   poisonCooldown: 15
   turretUI: {fileID: 0}
-  uiPrefab: {fileID: 2858907193881644687, guid: 392caf06c0cd6684f943c06e9aab3909, type: 3}
-  uiOffset: {x: 0, y: -2, z: -1}
+  uiPrefab: {fileID: 3752103791066620275, guid: 1d7744d0f443bc3479ebad447f80aaf5, type: 3}
+  uiOffset: {x: 0, y: 2.4, z: 0}
 --- !u!1 &4522847324966267946
 GameObject:
   m_ObjectHideFlags: 0
