@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class Turret : MonoBehaviour
@@ -54,8 +55,17 @@ public class Turret : MonoBehaviour
 
     private float damageMultiplier = 1f;
     private float fireRateMultiplier = 1f;
+    private float emergencyDamageMultiplier = 1f;
 
     public bool IsOperational => isOperational;
+    public float EmergencyDamageMultiplier => emergencyDamageMultiplier;
+
+    public int CurrentProjectileDamage => Mathf.Max(
+        1,
+        Mathf.RoundToInt(
+            damage * damageMultiplier * emergencyDamageMultiplier
+        )
+    );
 
     private void Start()
     {
@@ -123,6 +133,23 @@ public class Turret : MonoBehaviour
 
         fireRateMultiplier = Mathf.Clamp(
             newFireRateMultiplier, 0f, 1f
+        );
+    }
+
+    public void SetEmergencyDamageMultiplier(float multiplier)
+    {
+        emergencyDamageMultiplier = Mathf.Max(0f, multiplier);
+    }
+
+    [ContextMenu("DEBUG/Print Current Projectile Damage")]
+    private void DebugPrintCurrentProjectileDamage()
+    {
+        Debug.Log(
+            $"[Turret] {name}: базовый урон = {damage}, " +
+            $"множитель прочности = {damageMultiplier:0.00}, " +
+            $"аварийный множитель = {emergencyDamageMultiplier:0.00}, " +
+            $"итоговый урон снаряда = {CurrentProjectileDamage}.",
+            this
         );
     }
 
@@ -367,10 +394,7 @@ public class Turret : MonoBehaviour
         else if (currentAbility == AbilityType.Poison)
             projectileColor = poisonColor;
 
-        int effectiveDamage = Mathf.Max(
-            1,
-            Mathf.RoundToInt(damage * damageMultiplier)
-        );
+        int effectiveDamage = CurrentProjectileDamage;
 
         projectile.Seek(
             target,
@@ -485,6 +509,7 @@ public class Turret : MonoBehaviour
             return;
 
         bool canUseAbility = CanActivateCombatAbility();
+
         turretUI.SetAbilityAvailability(
             canUseAbility && freezeTimer <= 0f,
             canUseAbility && fireTimer <= 0f,

@@ -8,6 +8,7 @@ public sealed class CoreVisualState : MonoBehaviour
     [SerializeField] private CoreHealth coreHealth;
     [SerializeField] private Renderer energyRenderer;
     [SerializeField] private Light energyLight;
+    [SerializeField] private CoreEmergencyProtocol emergencyProtocol;
 
     [Header("Health Thresholds")]
     [SerializeField, Range(0f, 1f)]
@@ -53,7 +54,28 @@ public sealed class CoreVisualState : MonoBehaviour
     [SerializeField, Min(0f)]
     private float criticalLightIntensity = 2f;
 
+    [Header("Emergency Pulse")]
+    [SerializeField]
+    private Color emergencyColor =
+        new Color(1f, 0.02f, 0.04f);
+
+    [SerializeField, Min(0.1f)]
+    private float emergencyPulseFrequency = 3f;
+
+    [SerializeField, Min(0f)]
+    private float emergencyMinEmission = 3f;
+
+    [SerializeField, Min(0f)]
+    private float emergencyMaxEmission = 9f;
+
+    [SerializeField, Min(0f)]
+    private float emergencyMinLightIntensity = 2f;
+
+    [SerializeField, Min(0f)]
+    private float emergencyMaxLightIntensity = 5f;
+
     private MaterialPropertyBlock propertyBlock;
+    private bool wasPulsing;
 
     private static readonly int BaseColorId =
         Shader.PropertyToID("_BaseColor");
@@ -72,6 +94,12 @@ public sealed class CoreVisualState : MonoBehaviour
         {
             coreHealth =
                 FindFirstObjectByType<CoreHealth>();
+        }
+
+        if (emergencyProtocol == null)
+        {
+            emergencyProtocol =
+                FindFirstObjectByType<CoreEmergencyProtocol>();
         }
     }
 
@@ -95,6 +123,56 @@ public sealed class CoreVisualState : MonoBehaviour
     private void Start()
     {
         RefreshVisualState();
+    }
+
+    private void Update()
+    {
+        if (emergencyProtocol == null)
+        {
+            emergencyProtocol =
+                FindFirstObjectByType<CoreEmergencyProtocol>();
+        }
+
+        bool shouldPulse =
+            emergencyProtocol != null &&
+            emergencyProtocol.IsActive &&
+            coreHealth != null &&
+            !coreHealth.IsDestroyed &&
+            coreHealth.CurrentHealth > 0;
+
+        if (shouldPulse)
+        {
+            wasPulsing = true;
+
+            float pulse =
+                0.5f + 0.5f * Mathf.Sin(
+                    Time.time * emergencyPulseFrequency *
+                    Mathf.PI * 2f
+                );
+
+            ApplyMaterialState(
+                emergencyColor,
+                Mathf.Lerp(
+                    emergencyMinEmission,
+                    emergencyMaxEmission,
+                    pulse
+                )
+            );
+
+            ApplyLightState(
+                emergencyColor,
+                Mathf.Lerp(
+                    emergencyMinLightIntensity,
+                    emergencyMaxLightIntensity,
+                    pulse
+                )
+            );
+        }
+        else if (wasPulsing)
+        {
+            wasPulsing = false;
+            RefreshVisualState();
+        }
     }
 
     private void OnDisable()

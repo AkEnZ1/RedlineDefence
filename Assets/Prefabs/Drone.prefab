@@ -5912,8 +5912,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
   maxHealth: 100
   speed: 2
-  damageToCore: 10
+  damageToCore: 1
   waypoints: []
+  scrapReward: 10
+  behaviorMode: 0
+  turretSearchRadius: 50
+  turretSearchInterval: 0.5
+  detonationDistance: 1.5
+  explosionRadius: 2.5
+  explosionDamage: 45
 --- !u!65 &7808865426373574625
 BoxCollider:
   m_ObjectHideFlags: 0
