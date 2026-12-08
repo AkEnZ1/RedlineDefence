@@ -49,6 +49,7 @@ public class Turret : MonoBehaviour
 
     private TurretHealth turretHealth;
     private GameFlowManager gameFlow;
+    private TurretOverheat turretOverheat;
 
     private bool isOperational = true;
     private bool hasStarted;
@@ -71,6 +72,7 @@ public class Turret : MonoBehaviour
     {
         hasStarted = true;
         gameFlow = FindFirstObjectByType<GameFlowManager>();
+        turretOverheat = GetComponent<TurretOverheat>();
 
         CreateTurretUI();
         RefreshAbilityButtonStates();
@@ -98,7 +100,14 @@ public class Turret : MonoBehaviour
 
         if (fireCountdown <= 0f)
         {
-            Shoot();
+            if (turretOverheat != null && !turretOverheat.CanFire)
+                return;
+
+            if (!Shoot())
+                return;
+
+            if (turretOverheat != null)
+                turretOverheat.RegisterShot();
 
             float effectiveFireRate =
                 Mathf.Max(0.01f, fireRate * fireRateMultiplier);
@@ -342,14 +351,14 @@ public class Turret : MonoBehaviour
         );
     }
 
-    private void Shoot()
+    private bool Shoot()
     {
         if (target == null ||
             projectilePrefab == null ||
             firePoints == null ||
             firePoints.Length == 0)
         {
-            return;
+            return false;
         }
 
         if (currentFirePointIndex >= firePoints.Length)
@@ -363,7 +372,7 @@ public class Turret : MonoBehaviour
             currentFirePointIndex =
                 (currentFirePointIndex + 1) % firePoints.Length;
 
-            return;
+            return false;
         }
 
         GameObject projectileGO = Instantiate(
@@ -382,7 +391,7 @@ public class Turret : MonoBehaviour
             );
 
             Destroy(projectileGO);
-            return;
+            return false;
         }
 
         Color projectileColor = normalColor;
@@ -406,6 +415,8 @@ public class Turret : MonoBehaviour
 
         currentFirePointIndex =
             (currentFirePointIndex + 1) % firePoints.Length;
+
+        return true;
     }
 
     private void UpdateAbilityTimers()
