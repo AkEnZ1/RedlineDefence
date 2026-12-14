@@ -1,5 +1,5 @@
-
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -15,6 +15,10 @@ public sealed class TurretOverheat : MonoBehaviour
     [Header("Runtime State")]
     [SerializeField] private float currentHeat;
     [SerializeField] private bool isOverheated;
+    [SerializeField] private float currentCoolingMultiplier = 1f;
+
+    private readonly Dictionary<SupportTower, float> coolingBonuses =
+        new Dictionary<SupportTower, float>();
 
     private GameFlowManager gameFlow;
 
@@ -23,6 +27,9 @@ public sealed class TurretOverheat : MonoBehaviour
     public float Heat01 => Mathf.Clamp01(currentHeat / maxHeat);
     public bool IsOverheated => isOverheated;
     public bool CanFire => !isOverheated;
+    public float CoolingMultiplier => currentCoolingMultiplier;
+    public float EffectiveCoolingPerSecond =>
+        coolingPerSecond * currentCoolingMultiplier;
 
     public event Action<float, bool> HeatChanged;
 
@@ -44,17 +51,20 @@ public sealed class TurretOverheat : MonoBehaviour
     private void Update()
     {
         if (gameFlow == null)
-        {
             ConnectGameFlow();
+
+        currentCoolingMultiplier = CalculateCoolingMultiplier();
+
+        if (gameFlow == null ||
+            gameFlow.CurrentPhase != GamePhase.Combat ||
+            currentHeat <= 0f)
+        {
             return;
         }
 
-        if (gameFlow.CurrentPhase != GamePhase.Combat || currentHeat <= 0f)
-            return;
-
         float newHeat = Mathf.Max(
             0f,
-            currentHeat - coolingPerSecond * Time.deltaTime
+            currentHeat - EffectiveCoolingPerSecond * Time.deltaTime
         );
 
         if (Mathf.Approximately(newHeat, currentHeat))
@@ -98,6 +108,37 @@ public sealed class TurretOverheat : MonoBehaviour
         }
 
         NotifyHeatChanged();
+    }
+
+    public void SetSupportCoolingBonus(SupportTower source, float bonus)
+    {
+        if (source == null)
+            return;
+
+        coolingBonuses[source] = Mathf.Max(0f, bonus);
+        currentCoolingMultiplier = CalculateCoolingMultiplier();
+    }
+
+    public void RemoveSupportCoolingBonus(SupportTower source)
+    {
+        if (source == null)
+            return;
+
+        coolingBonuses.Remove(source);
+        currentCoolingMultiplier = CalculateCoolingMultiplier();
+    }
+
+    private float CalculateCoolingMultiplier()
+    {
+        float strongestBonus = 0f;
+
+        foreach (KeyValuePair<SupportTower, float> entry in coolingBonuses)
+        {
+            if (entry.Key != null && entry.Key.IsProvidingSupport)
+                strongestBonus = Mathf.Max(strongestBonus, entry.Value);
+        }
+
+        return 1f + strongestBonus;
     }
 
     public void ResetHeat()

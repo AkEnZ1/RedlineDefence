@@ -11,7 +11,7 @@ public sealed class TurretUpgradeOpenUI : MonoBehaviour
 
     private UIFollower follower;
     private Transform currentTarget;
-    private TurretIndividualUpgrades currentUpgrades;
+    private IIndividualUpgradeTarget currentUpgrades;
     private GameFlowManager gameFlow;
 
     private void Awake()
@@ -48,18 +48,19 @@ public sealed class TurretUpgradeOpenUI : MonoBehaviour
         if (currentTarget != follower.target)
         {
             currentTarget = follower.target;
-
-            currentUpgrades = currentTarget != null
-                ? currentTarget.GetComponent<TurretIndividualUpgrades>()
-                : null;
+            currentUpgrades = FindUpgradeComponent(currentTarget);
         }
 
-        bool hasPlacedTurret =
-            currentUpgrades != null &&
-            currentUpgrades.GetComponent<TurretHealth>() != null;
+        MonoBehaviour upgradeComponent =
+            currentUpgrades as MonoBehaviour;
+
+        bool hasPlacedTower =
+            upgradeComponent != null &&
+            upgradeComponent.isActiveAndEnabled &&
+            upgradeComponent.GetComponent<TurretHealth>() != null;
 
         bool canShow =
-            hasPlacedTurret &&
+            hasPlacedTower &&
             gameFlow != null &&
             gameFlow.CurrentPhase == GamePhase.Preparation &&
             Time.timeScale > 0f;
@@ -71,10 +72,34 @@ public sealed class TurretUpgradeOpenUI : MonoBehaviour
         }
     }
 
+    private IIndividualUpgradeTarget FindUpgradeComponent(
+        Transform target)
+    {
+        if (target == null)
+            return null;
+
+        MonoBehaviour[] components =
+            target.GetComponents<MonoBehaviour>();
+
+        foreach (MonoBehaviour component in components)
+        {
+            if (component is IIndividualUpgradeTarget upgrades)
+                return upgrades;
+        }
+
+        return null;
+    }
+
     private void OpenUpgrades()
     {
-        if (currentUpgrades == null)
+        MonoBehaviour upgradeComponent =
+            currentUpgrades as MonoBehaviour;
+
+        if (upgradeComponent == null ||
+            !upgradeComponent.isActiveAndEnabled)
+        {
             return;
+        }
 
         TurretUpgradePanelUI panel =
             TurretUpgradePanelUI.Instance;
@@ -95,6 +120,8 @@ public sealed class TurretUpgradeOpenUI : MonoBehaviour
     private void OnDestroy()
     {
         if (upgradeButton != null)
+        {
             upgradeButton.onClick.RemoveListener(OpenUpgrades);
+        }
     }
 }

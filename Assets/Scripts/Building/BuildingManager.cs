@@ -566,11 +566,14 @@ public class BuildingManager : MonoBehaviour
         Turret turretScript =
             placedTurret.GetComponentInChildren<Turret>(true);
 
-        if (turretScript == null)
+        SupportTower supportTower =
+            placedTurret.GetComponent<SupportTower>();
+
+        if (turretScript == null && supportTower == null)
         {
             Debug.LogError(
                 $"[BuildingManager] В Prefab '{selectedData.turretName}' " +
-                "не найден компонент Turret. Установка отменена."
+                "не найден ни Turret, ни SupportTower. Установка отменена."
             );
 
             Destroy(placedTurret);
@@ -578,7 +581,8 @@ public class BuildingManager : MonoBehaviour
         }
 
         // Назначаем данные до первого Start() компонентов.
-        turretScript.turretData = selectedData;
+        if (turretScript != null)
+            turretScript.turretData = selectedData;
 
         Vector2Int[] cells = new Vector2Int[
             footprint.x * footprint.y
@@ -648,6 +652,9 @@ public class BuildingManager : MonoBehaviour
             turretScript,
             tracker
         );
+
+        if (supportTower != null)
+            supportTower.Initialize(selectedData, health);
 
         Debug.Log(
             $"[BuildingManager] Турель '{selectedData.turretName}' " +

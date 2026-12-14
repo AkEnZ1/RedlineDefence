@@ -31,7 +31,7 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
     [SerializeField] private TMP_Text fireRateText;
     [SerializeField] private TMP_Text rangeText;
 
-    private TurretIndividualUpgrades selectedTurret;
+    private IIndividualUpgradeTarget selectedTarget;
     private GameFlowManager gameFlow;
 
     private string statusMessage =
@@ -64,13 +64,13 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
             closeButton.onClick.AddListener(ClosePanel);
 
         if (damageButton != null)
-            damageButton.onClick.AddListener(BuyDamage);
+            damageButton.onClick.AddListener(BuyFirstUpgrade);
 
         if (fireRateButton != null)
-            fireRateButton.onClick.AddListener(BuyFireRate);
+            fireRateButton.onClick.AddListener(BuySecondUpgrade);
 
         if (rangeButton != null)
-            rangeButton.onClick.AddListener(BuyRange);
+            rangeButton.onClick.AddListener(BuyThirdUpgrade);
     }
 
     private void Update()
@@ -81,7 +81,11 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
         if (gameFlow == null)
             gameFlow = FindFirstObjectByType<GameFlowManager>();
 
-        if (selectedTurret == null ||
+        MonoBehaviour selectedComponent =
+            selectedTarget as MonoBehaviour;
+
+        if (selectedComponent == null ||
+            !selectedComponent.isActiveAndEnabled ||
             gameFlow == null ||
             gameFlow.CurrentPhase != GamePhase.Preparation ||
             Time.timeScale <= 0f)
@@ -93,11 +97,14 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
         Refresh();
     }
 
-    public void OpenFor(TurretIndividualUpgrades turretUpgrades)
+    public void OpenFor(IIndividualUpgradeTarget upgradeTarget)
     {
+        MonoBehaviour targetComponent =
+            upgradeTarget as MonoBehaviour;
+
         if (!isActiveAndEnabled ||
-            turretUpgrades == null ||
-            turretUpgrades.Definition == null)
+            targetComponent == null ||
+            !targetComponent.isActiveAndEnabled)
         {
             return;
         }
@@ -112,7 +119,7 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
             return;
         }
 
-        selectedTurret = turretUpgrades;
+        selectedTarget = upgradeTarget;
 
         statusMessage =
             "Улучшения применяются только к выбранной башне.";
@@ -128,31 +135,39 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
         if (upgradePanel != null)
             upgradePanel.SetActive(false);
 
-        selectedTurret = null;
+        selectedTarget = null;
     }
 
-    private void BuyDamage()
+    private void BuyFirstUpgrade()
     {
-        BuyUpgrade(TurretUpgradeStat.Damage);
+        BuyUpgrade(0);
     }
 
-    private void BuyFireRate()
+    private void BuySecondUpgrade()
     {
-        BuyUpgrade(TurretUpgradeStat.FireRate);
+        BuyUpgrade(1);
     }
 
-    private void BuyRange()
+    private void BuyThirdUpgrade()
     {
-        BuyUpgrade(TurretUpgradeStat.Range);
+        BuyUpgrade(2);
     }
 
-    private void BuyUpgrade(TurretUpgradeStat stat)
+    private void BuyUpgrade(int index)
     {
-        if (selectedTurret == null)
+        MonoBehaviour selectedComponent =
+            selectedTarget as MonoBehaviour;
+
+        if (selectedComponent == null ||
+            !selectedComponent.isActiveAndEnabled ||
+            index < 0 ||
+            index >= selectedTarget.UpgradeCount)
+        {
             return;
+        }
 
-        selectedTurret.TryPurchase(
-            stat,
+        selectedTarget.TryPurchase(
+            index,
             out statusMessage
         );
 
@@ -161,18 +176,21 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
 
     private void Refresh()
     {
-        if (selectedTurret == null)
+        MonoBehaviour selectedComponent =
+            selectedTarget as MonoBehaviour;
+
+        if (selectedComponent == null)
             return;
 
-        TurretUpgradeDefinition definition =
-            selectedTurret.Definition;
+        Transform selectedTransform =
+            selectedTarget.UpgradeTransform;
 
         if (turretNameText != null)
         {
-            Vector3 position = selectedTurret.transform.position;
+            Vector3 position = selectedTransform.position;
 
             turretNameText.text =
-                $"{definition.DisplayName}\n" +
+                $"{selectedTarget.UpgradeDisplayName}\n" +
                 $"ПОЗИЦИЯ: X {position.x:0.#}, Z {position.z:0.#}";
         }
 
@@ -186,53 +204,49 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
                 : "SCRAP: НЕДОСТУПЕН";
         }
 
-        RefreshRow(
-            TurretUpgradeStat.Damage,
-            damageButton,
-            damageText,
-            "УРОН"
-        );
-
-        RefreshRow(
-            TurretUpgradeStat.FireRate,
-            fireRateButton,
-            fireRateText,
-            "СКОРОСТРЕЛЬНОСТЬ"
-        );
-
-        RefreshRow(
-            TurretUpgradeStat.Range,
-            rangeButton,
-            rangeText,
-            "ДАЛЬНОСТЬ"
-        );
+        RefreshRow(0, damageButton, damageText);
+        RefreshRow(1, fireRateButton, fireRateText);
+        RefreshRow(2, rangeButton, rangeText);
 
         if (statusText != null)
             statusText.text = statusMessage;
     }
 
     private void RefreshRow(
-        TurretUpgradeStat stat,
+        int index,
         Button button,
-        TMP_Text label,
-        string title)
+        TMP_Text label)
     {
-        if (selectedTurret == null)
+        MonoBehaviour selectedComponent =
+            selectedTarget as MonoBehaviour;
+
+        if (selectedComponent == null)
             return;
 
-        int level = selectedTurret.GetLevel(stat);
-        int maxLevel = selectedTurret.GetMaxLevel(stat);
+        bool isAvailable =
+            index >= 0 &&
+            index < selectedTarget.UpgradeCount;
 
-        float bonus = selectedTurret.GetBonusPercent(stat);
+        if (button != null &&
+            button.gameObject.activeSelf != isAvailable)
+        {
+            button.gameObject.SetActive(isAvailable);
+        }
+
+        if (!isAvailable)
+            return;
+
+        int level = selectedTarget.GetLevel(index);
+        int maxLevel = selectedTarget.GetMaxLevel(index);
 
         bool hasNextLevel =
-            selectedTurret.TryGetNextPrice(
-                stat,
+            selectedTarget.TryGetNextPrice(
+                index,
                 out int price
             );
 
         bool canPurchase =
-            selectedTurret.CanPurchase(stat, out _);
+            selectedTarget.CanPurchase(index, out _);
 
         if (button != null)
             button.interactable = hasNextLevel && canPurchase;
@@ -240,36 +254,21 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
         if (label == null)
             return;
 
-        string currentValue;
+        string title =
+            selectedTarget.GetUpgradeTitle(index);
 
-        switch (stat)
-        {
-            case TurretUpgradeStat.Damage:
-                currentValue =
-                    $"{selectedTurret.CurrentDamage} урона";
-                break;
+        string bonusText =
+            selectedTarget.GetBonusText(index);
 
-            case TurretUpgradeStat.FireRate:
-                currentValue =
-                    $"{selectedTurret.CurrentFireRate:0.00} выстр./с";
-                break;
-
-            case TurretUpgradeStat.Range:
-                currentValue =
-                    $"{selectedTurret.CurrentRange:0.0} радиус";
-                break;
-
-            default:
-                currentValue = string.Empty;
-                break;
-        }
+        string currentValue =
+            selectedTarget.GetCurrentValueText(index);
 
         string nextLevelText = hasNextLevel
             ? $"УЛУЧШИТЬ: {price} SCRAP"
             : "МАКСИМАЛЬНЫЙ УРОВЕНЬ";
 
         label.text =
-            $"{title} | УР. {level}/{maxLevel} | +{bonus:0.#}%\n" +
+            $"{title} | УР. {level}/{maxLevel} | {bonusText}\n" +
             $"{currentValue} | {nextLevelText}";
     }
 
@@ -279,13 +278,13 @@ public sealed class TurretUpgradePanelUI : MonoBehaviour
             closeButton.onClick.RemoveListener(ClosePanel);
 
         if (damageButton != null)
-            damageButton.onClick.RemoveListener(BuyDamage);
+            damageButton.onClick.RemoveListener(BuyFirstUpgrade);
 
         if (fireRateButton != null)
-            fireRateButton.onClick.RemoveListener(BuyFireRate);
+            fireRateButton.onClick.RemoveListener(BuySecondUpgrade);
 
         if (rangeButton != null)
-            rangeButton.onClick.RemoveListener(BuyRange);
+            rangeButton.onClick.RemoveListener(BuyThirdUpgrade);
 
         if (Instance == this)
             Instance = null;

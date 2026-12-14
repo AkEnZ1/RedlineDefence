@@ -4,7 +4,8 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Turret))]
-public sealed class TurretIndividualUpgrades : MonoBehaviour
+public sealed class TurretIndividualUpgrades :
+    MonoBehaviour, IIndividualUpgradeTarget
 {
     [Header("Upgrade Configuration")]
     [SerializeField]
@@ -31,6 +32,15 @@ public sealed class TurretIndividualUpgrades : MonoBehaviour
     public int CurrentDamage => turret != null ? turret.damage : 0;
     public float CurrentFireRate => turret != null ? turret.fireRate : 0f;
     public float CurrentRange => turret != null ? turret.range : 0f;
+
+    public Transform UpgradeTransform => transform;
+
+    public string UpgradeDisplayName =>
+        upgradeDefinition != null
+            ? upgradeDefinition.DisplayName
+            : "Turret";
+
+    public int UpgradeCount => 3;
 
     public event Action UpgradesChanged;
 
@@ -222,6 +232,109 @@ public sealed class TurretIndividualUpgrades : MonoBehaviour
         UpgradesChanged?.Invoke();
 
         return true;
+    }
+
+    public string GetUpgradeTitle(int index)
+    {
+        switch (index)
+        {
+            case 0:
+                return "УРОН";
+
+            case 1:
+                return "СКОРОСТРЕЛЬНОСТЬ";
+
+            case 2:
+                return "ДАЛЬНОСТЬ";
+
+            default:
+                return string.Empty;
+        }
+    }
+
+    public string GetBonusText(int index)
+    {
+        if (index < 0 || index >= UpgradeCount)
+            return string.Empty;
+
+        TurretUpgradeStat stat = (TurretUpgradeStat)index;
+
+        return $"+{GetBonusPercent(stat):0.#}%";
+    }
+
+    public string GetCurrentValueText(int index)
+    {
+        switch (index)
+        {
+            case 0:
+                return $"{CurrentDamage} урона";
+
+            case 1:
+                return $"{CurrentFireRate:0.00} выстр./с";
+
+            case 2:
+                return $"Радиус атаки: {CurrentRange:0.#}";
+
+            default:
+                return string.Empty;
+        }
+    }
+
+    public int GetLevel(int index)
+    {
+        if (index < 0 || index >= UpgradeCount)
+            return 0;
+
+        return GetLevel((TurretUpgradeStat)index);
+    }
+
+    public int GetMaxLevel(int index)
+    {
+        if (index < 0 || index >= UpgradeCount)
+            return 0;
+
+        return GetMaxLevel((TurretUpgradeStat)index);
+    }
+
+    public bool TryGetNextPrice(int index, out int price)
+    {
+        price = 0;
+
+        if (index < 0 || index >= UpgradeCount)
+            return false;
+
+        return TryGetNextPrice(
+            (TurretUpgradeStat)index,
+            out price
+        );
+    }
+
+    public bool CanPurchase(int index, out string reason)
+    {
+        if (index < 0 || index >= UpgradeCount)
+        {
+            reason = "Неизвестное улучшение.";
+            return false;
+        }
+
+        return CanPurchase(
+            (TurretUpgradeStat)index,
+            out reason
+        );
+    }
+
+    public bool TryPurchase(int index, out string message)
+    {
+        if (index < 0 || index >= UpgradeCount)
+        {
+            message = "Неизвестное улучшение.";
+            return false;
+        }
+
+        return TryPurchase(
+            (TurretUpgradeStat)index,
+            out message
+        );
     }
 
     private void ApplyUpgrades()
